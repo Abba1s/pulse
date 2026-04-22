@@ -1,0 +1,50 @@
+[package]
+name = "pulse-frontend"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pulse-shared = { path = "../shared", features = ["frontend"] }
+
+# Dioxus framework
+dioxus = { workspace = true, default-features = false, features = ["hooks", "signals", "html", "macro"] }
+dioxus-web = { workspace = true, default-features = false, features = ["eval", "file_engine", "mounted", "panic_hook"] }
+
+# WebAssembly bindings
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+gloo-timers = { workspace = true, features = ["futures"] }
+web-sys = { workspace = true, features = [
+    "console",
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "WebSocket",
+    "MessageEvent",
+    "CloseEvent",
+    "ErrorEvent",
+    "EventTarget",
+] }
+
+# Utilities
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true, features = ["v4", "js"] }
+getrandom = { version = "0.2", features = ["js"] }
+futures = { workspace = true }
+futures-util = { workspace = true }
+log = { workspace = true }
+wasm-logger = { workspace = true }
+
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

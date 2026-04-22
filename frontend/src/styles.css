@@ -1,0 +1,285 @@
+/* Pulse PostgreSQL Visualizer - Global Styles */
+
+/* Import fonts */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+/* CSS Variables */
+:root {
+    --color-bg-primary: #0a0a0f;
+    --color-bg-secondary: #111118;
+    --color-bg-tertiary: #0d0d14;
+    --color-border: #1a1a2e;
+    --color-border-hover: #2a2a3e;
+    
+    --color-text-primary: #e0e0e0;
+    --color-text-secondary: #888888;
+    --color-text-muted: #666666;
+    
+    --color-accent-green: #00ff88;
+    --color-accent-blue: #00ccff;
+    --color-accent-yellow: #ffcc00;
+    --color-accent-orange: #ff6600;
+    --color-accent-red: #ff0040;
+    --color-accent-magenta: #ff00ff;
+    
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    
+    --shadow-glow-green: 0 0 10px rgba(0, 255, 136, 0.5);
+    --shadow-glow-blue: 0 0 10px rgba(0, 204, 255, 0.5);
+    --shadow-glow-red: 0 0 10px rgba(255, 0, 64, 0.5);
+}
+
+/* Reset and base */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--color-bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-hover);
+}
+
+/* Selection styling */
+::selection {
+    background: var(--color-accent-green);
+    color: var(--color-bg-primary);
+}
+
+/* Pulse container */
+.pulse-container {
+    min-height: 100vh;
+    background: var(--color-bg-primary);
+}
+
+/* Header styling */
+.pulse-header {
+    backdrop-filter: blur(10px);
+}
+
+/* Pulse indicator animation */
+.pulse-indicator {
+    position: relative;
+}
+
+.pulse-indicator.active::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid var(--color-accent-green);
+    animation: pulse-ring 1.5s ease-out infinite;
+}
+
+@keyframes pulse-ring {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(2);
+        opacity: 0;
+    }
+}
+
+/* Dashboard grid responsive */
+@media (max-width: 1200px) {
+    .dashboard-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+/* Section styling */
+.wal-section,
+.bloat-section,
+.query-section {
+    transition: border-color 0.3s ease;
+}
+
+.wal-section:hover,
+.bloat-section:hover,
+.query-section:hover {
+    border-color: var(--color-border-hover);
+}
+
+/* WAL Heartbeat specific */
+.wal-heartbeat {
+    position: relative;
+}
+
+.wal-heartbeat::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, 
+        transparent 0%, 
+        var(--color-accent-green) 50%, 
+        transparent 100%
+    );
+    opacity: 0.5;
+}
+
+/* Chart animations */
+.chart-svg path {
+    transition: d 0.1s ease-out;
+}
+
+/* Heatmap cell interactions */
+.heatmap-cell {
+    user-select: none;
+}
+
+/* Query stream terminal effect */
+.query-stream {
+    text-shadow: 0 0 2px currentColor;
+}
+
+/* Loading state */
+.loading-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--color-bg-secondary) 25%,
+        var(--color-border) 50%,
+        var(--color-bg-secondary) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-loading 1.5s infinite;
+}
+
+@keyframes skeleton-loading {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+/* Connection status badges */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.status-badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.status-badge.connected {
+    background: rgba(0, 255, 136, 0.1);
+    color: var(--color-accent-green);
+}
+
+.status-badge.connected::before {
+    background: var(--color-accent-green);
+    box-shadow: var(--shadow-glow-green);
+}
+
+.status-badge.disconnected {
+    background: rgba(255, 0, 64, 0.1);
+    color: var(--color-accent-red);
+}
+
+.status-badge.disconnected::before {
+    background: var(--color-accent-red);
+    box-shadow: var(--shadow-glow-red);
+}
+
+/* Tooltip styling */
+.tooltip {
+    position: relative;
+}
+
+.tooltip::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.5rem 0.75rem;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font-size: 0.75rem;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s ease;
+    z-index: 100;
+}
+
+.tooltip:hover::after {
+    opacity: 1;
+    visibility: visible;
+    bottom: calc(100% + 8px);
+}
+
+/* Focus states for accessibility */
+button:focus-visible,
+[role="button"]:focus-visible {
+    outline: 2px solid var(--color-accent-green);
+    outline-offset: 2px;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Print styles */
+@media print {
+    .pulse-container {
+        background: white;
+        color: black;
+    }
+    
+    .wal-section,
+    .bloat-section,
+    .query-section {
+        break-inside: avoid;
+        border: 1px solid #ccc;
+    }
+}
