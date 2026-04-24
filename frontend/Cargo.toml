@@ -38,6 +38,7 @@ futures = { workspace = true }
 futures-util = { workspace = true }
 log = { workspace = true }
 wasm-logger = { workspace = true }
+reqwasm = { workspace = true }
 
 
 [lib]

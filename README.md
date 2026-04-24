@@ -5,47 +5,55 @@ A high-performance, real-time monitoring dashboard for PostgreSQL built with **R
 ![Architecture](https://img.shields.io/badge/stack-Rust%20%7C%20Dioxus%20%7C%20Axum%20%7C%20SQLx-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
+## For Clients and End Users
+
+Pulse is built to deliver value to both technical teams and business stakeholders:
+- Faster issue detection and response with real-time actionable alerts
+- Guided remediation suggestions with confidence and safety indicators
+- Cost and capacity visibility that connects database pressure to spend impact
+- A single operational view for engineering, SRE, and leadership
+
+Documentation for non-technical and customer-facing audiences:
+- [Client and End-User Benefits](CLIENT_AND_END_USER_BENEFITS.md)
+- [Future Implementation Roadmap](Pulse_Roadmap_Next.md)
+- [How To Run Pulse Locally](HOW_TO_RUN.md)
+
 ## Architecture Overview
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              PULSE ARCHITECTURE                             │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                             │
-│  ┌─────────────────┐     WebSocket      ┌─────────────────────────────────┐ │
-│  │   Dioxus Web    │◄──────────────────►│         Axum Backend            │ │
-│  │    Frontend     │   Real-time Stream │                                 │ │
-│  │                 │                    │  ┌───────────────────────────┐  │ │
-│  │ • WAL Heartbeat │                    │  │   Metric Collectors       │  │ │
-│  │ • Bloat Heatmap │                    │  │                           │  │ │
-│  │ • Query Stream  │                    │  │  ┌─────────────────────┐  │  │ │
-│  │                 │                    │  │  │ WAL Collector       │  │  │ │
-│  │ SVG Charts      │                    │  │  │ (500ms interval)    │  │  │ │
-│  │ CSS Animations  │                    │  │  └─────────────────────┘  │  │ │
-│  │ WebSocket API   │                    │  │                           │  │ │
-│  │                 │                    │  │  ┌─────────────────────┐  │  │ │
-│  └─────────────────┘                    │  │  │ Bloat Collector     │  │  │ │
-│                                         │  │  │ (10s interval)      │  │  │ │
-│                                         │  │  └─────────────────────┘  │  │ │
-│                                         │  │                           │  │ │
-│                                         │  │  ┌─────────────────────┐  │  │ │
-│                                         │  │  │ Query Collector     │  │  │ │
-│                                         │  │  │ (500ms interval)    │  │  │ │
-│                                         │  │  └─────────────────────┘  │  │ │
-│                                         │  └───────────────────────────┘  │ │
-│                                         │              │                  | │
-│                                         │              ▼                  | │ 
-│                                         │  ┌───────────────────────────┐  │ │
-│                                         │  │      SQLx + PostgreSQL    │  │ │
-│                                         │  │                           │  │ │
-│                                         │  │  • pg_stat_activity       │  │ │
-│                                         │  │  • pg_stat_user_tables    │  │ │
-│                                         │  │  • pg_current_wal_lsn()   │  │ │
-│                                         │  │  • pg_stat_database       │  │ │
-│                                         │  └───────────────────────────┘  │ │
-│                                         └─────────────────────────────────┘ │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────┐
+│                              PULSE ARCHITECTURE                            │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                            │
+│  ┌─────────────────────┐  WebSocket/REST  ┌──────────────────────────────┐ │
+│  │  Dioxus Frontend    │◄────────────────►│         Axum Backend         │ │
+│  │                     │   real-time + API│                              │ │
+│  │ • WAL Heartbeat     │                  │  ┌────────────────────────┐  │ │
+│  │ • Bloat Heatmap     │                  │  │ Metric Collectors      │  │ │
+│  │ • Query Stream      │                  │  │ WAL/Bloat/Query loops  │  │ │
+│  │ • Alert Panel       │                  │  └────────────────────────┘  │ │
+│  │ • Rec Panel         │                  │  ┌────────────────────────┐  │ │
+│  │ • Cost Overlay      │                  │  │ Alert Engine           │  │ │
+│  │                     │                  │  │ rules + dedupe + state │  │ │
+│  └─────────────────────┘                  │  └────────────────────────┘  │ │
+│                                           │  ┌────────────────────────┐  │ │
+│                                           │  │ Remediation Engine     │  │ │
+│                                           │  │ confidence + safety    │  │ │
+│                                           │  └────────────────────────┘  │ │
+│                                           │  ┌────────────────────────┐  │ │
+│                                           │  │ Cost Engine            │  │ │
+│                                           │  │ pressure + projection  │  │ │
+│                                           │  └────────────────────────┘  │ │
+│                                           │              │               │ │
+│                                           │              ▼               │ │
+│                                           │  ┌────────────────────────┐  │ │
+│                                           │  │ SQLx + PostgreSQL      │  │ │
+│                                           │  │ alert/rule/rec tables  │  │ │
+│                                           │  │ pg_stat_* telemetry    │  │ │
+│                                           │  └────────────────────────┘  │ │
+│                                           └──────────────────────────────┘ │
+│                                                                            │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Features
@@ -73,6 +81,24 @@ A high-performance, real-time monitoring dashboard for PostgreSQL built with **R
   - 🔴 Red: Critical (> 30s or blocked)
 - **Auto-scrolling** with smooth animations
 - **Real-time duration counters**
+
+### 4. Actionable Alerts
+- **Rule-based detection** across WAL, bloat, and query telemetry
+- **Severity ladder** with real-time alert lifecycle (fired, acknowledged, resolved)
+- **Alert deduplication** using cooldown windows to reduce alert storms
+- **API + WebSocket sync** for immediate dashboard updates
+
+### 5. Remediation Logic
+- **Context-aware recommendations** generated from alert conditions
+- **Confidence scoring** and **safety levels** (Safe, Caution, Danger)
+- **Safe one-click apply** and dismiss workflows
+- **Feedback-friendly outcomes** for refinement over time
+
+### 6. Cost Awareness Overlays
+- **Resource pressure model** (CPU, Memory, IOPS, Storage, Network)
+- **Estimated monthly spend** and storage waste cost indicators
+- **Capacity projection** with recommended instance tier
+- **Cost configuration API** for region/instance/pricing assumptions
 
 ## Tech Stack
 
@@ -183,6 +209,9 @@ pulse/
 ├── Dockerfile              # Multi-stage build
 ├── docker-compose.yml      # Full stack deployment
 ├── README.md               # This file
+├── CLIENT_AND_END_USER_BENEFITS.md  # Client/end-user value summary
+├── Pulse_Roadmap_Next.md   # Feature roadmap and enhancement plan
+├── HOW_TO_RUN.md           # Local setup and run guide
 │
 ├── shared/                 # Shared types (backend + frontend)
 │   ├── Cargo.toml
@@ -206,6 +235,27 @@ pulse/
             ├── table_bloat.rs      # Heatmap grid
             └── query_stream.rs     # Terminal list
 ```
+
+## API Surface
+
+| Domain | Method | Path | Purpose |
+|-------|--------|------|---------|
+| Health | GET | `/health` | Service and DB connectivity |
+| Alerts | GET | `/api/alerts` | List alerts |
+| Alerts | POST | `/api/alerts/:id/acknowledge` | Acknowledge alert |
+| Alerts | POST | `/api/alerts/:id/resolve` | Resolve alert |
+| Rules | GET | `/api/rules` | List alert rules |
+| Rules | POST | `/api/rules` | Create rule |
+| Rules | PUT | `/api/rules/:id` | Update rule |
+| Rules | DELETE | `/api/rules/:id` | Delete rule |
+| Recommendations | GET | `/api/recommendations` | List remediation recommendations |
+| Recommendations | POST | `/api/recommendations/:id/apply` | Apply safe recommendation |
+| Recommendations | POST | `/api/recommendations/:id/dismiss` | Dismiss recommendation |
+| Recommendations | GET | `/api/recommendations/stats` | Feedback/accuracy summary |
+| Cost | GET | `/api/cost/overlay` | Latest cost overlay snapshot |
+| Cost | GET | `/api/cost/projection?horizon_days=30` | Capacity projection |
+| Cost | GET | `/api/cost/pricing` | Cached pricing tiers |
+| Cost | POST | `/api/cost/configure` | Update cost model inputs |
 
 ## WebSocket Protocol
 
@@ -252,6 +302,41 @@ Messages are JSON with a `type` discriminator:
       "query_start": "2024-01-15T10:29:50Z"
     }
   ]
+}
+
+// Server → Client: Alert fired
+{
+  "type": "AlertFired",
+  "payload": {
+    "id": "...",
+    "severity": "Warning",
+    "resource": "public.orders",
+    "message": "Critical Table Bloat breached",
+    "fired_at": "2026-04-24T10:30:00Z"
+  }
+}
+
+// Server → Client: Recommendation generated
+{
+  "type": "RecommendationGenerated",
+  "payload": {
+    "id": "...",
+    "category": "VacuumBloat",
+    "description": "Bloat pressure detected on public.orders.",
+    "suggested_action": "VACUUM ANALYZE public.orders",
+    "confidence": 78,
+    "safety_level": "Safe"
+  }
+}
+
+// Server → Client: Cost overlay update
+{
+  "type": "CostOverlayUpdate",
+  "payload": {
+    "instance_id": "db.r6g.xlarge",
+    "estimated_monthly_spend": 912.4,
+    "currency": "USD"
+  }
 }
 ```
 

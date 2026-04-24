@@ -1,14 +1,25 @@
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
 use pulse_shared::{
-    ActiveQuery, ConnectionInfo, TableBloatInfo, WalMetrics, WsMessage,
+    ActiveQuery, AlertEvent, ConnectionInfo, CostOverlay, Outcome,
+    RemediationRecommendation, ResourceType, TableBloatInfo, WalMetrics, WsMessage,
 };
+use reqwasm::http::Request;
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::spawn_local;
 use web_sys::{console, WebSocket};
 
 mod components;
-use components::{query_stream::QueryStream, table_bloat::TableBloatHeatmap, wal_heartbeat::WalHeartbeat};
+use components::{
+    alert_panel::AlertPanel,
+    cost_overlay::{pressure_for_resource, CostOverlayPanel},
+    query_stream::QueryStream,
+    recommendation_panel::RecommendationPanel,
+    table_bloat::TableBloatHeatmap,
+    wal_heartbeat::WalHeartbeat,
+};
 
 /// Global application state
 #[derive(Clone, Debug, Default)]
@@ -18,6 +29,9 @@ struct AppState {
     wal_metrics: Option<WalMetrics>,
     table_bloat: Vec<TableBloatInfo>,
     queries: Vec<ActiveQuery>,
+    alerts: Vec<AlertEvent>,
+    recommendations: Vec<RemediationRecommendation>,
+    cost_overlay: Option<CostOverlay>,
     error: Option<String>,
 }
 
@@ -34,6 +48,12 @@ const WS_URL: &str = if option_env!("WS_URL").is_some() {
     option_env!("WS_URL").unwrap()
 } else {
     "ws://localhost:8080/ws"
+};
+
+const API_URL: &str = if option_env!("API_URL").is_some() {
+    option_env!("API_URL").unwrap()
+} else {
+    "http://localhost:8080"
 };
 
 #[wasm_bindgen(start)]
@@ -137,7 +157,95 @@ fn app() -> Element {
         ws.set(Some(websocket));
     });
 
+    let ws_for_actions = ws;
+    let send_ws_message = move |msg: WsMessage| {
+        if let Some(socket) = ws_for_actions() {
+            if let Ok(json) = serde_json::to_string(&msg) {
+                let _ = socket.send_with_str(&json);
+            }
+        }
+    };
+
+    let state_for_apply = state;
+    let apply_recommendation = move |id: uuid::Uuid| {
+        let mut state_for_apply = state_for_apply;
+        spawn_local(async move {
+            let url = format!("{}/api/recommendations/{}/apply", API_URL, id);
+            let response = Request::post(&url)
+                .header("content-type", "application/json")
+                .body("{\"applied_by\":\"frontend\"}")
+                .send()
+                .await;
+
+            match response {
+                Ok(resp) if resp.ok() => {
+                    if let Ok(updated) = resp.json::<RemediationRecommendation>().await {
+                        let mut current = state_for_apply.write();
+                        if let Some(rec) = current
+                            .recommendations
+                            .iter_mut()
+                            .find(|rec| rec.id == updated.id)
+                        {
+                            *rec = updated;
+                        }
+                    }
+                }
+                _ => {
+                    let mut current = state_for_apply.write();
+                    current.error = Some("Failed to apply recommendation".to_string());
+                }
+            }
+        });
+    };
+
+    let state_for_dismiss = state;
+    let dismiss_recommendation = move |id: uuid::Uuid| {
+        let mut state_for_dismiss = state_for_dismiss;
+        spawn_local(async move {
+            let url = format!("{}/api/recommendations/{}/dismiss", API_URL, id);
+            let response = Request::post(&url).send().await;
+
+            match response {
+                Ok(resp) if resp.ok() => {
+                    if let Ok(updated) = resp.json::<RemediationRecommendation>().await {
+                        let mut current = state_for_dismiss.write();
+                        if let Some(rec) = current
+                            .recommendations
+                            .iter_mut()
+                            .find(|rec| rec.id == updated.id)
+                        {
+                            *rec = updated;
+                        }
+                    }
+                }
+                _ => {
+                    let mut current = state_for_dismiss.write();
+                    current.error = Some("Failed to dismiss recommendation".to_string());
+                }
+            }
+        });
+    };
+
+    let mut state_for_overlay_fetch = state;
+    use_future(move || async move {
+        let url = format!("{}/api/cost/overlay", API_URL);
+        if let Ok(response) = Request::get(&url).send().await {
+            if response.ok() {
+                if let Ok(overlay) = response.json::<CostOverlay>().await {
+                    let mut current = state_for_overlay_fetch.write();
+                    current.cost_overlay = Some(overlay);
+                }
+            }
+        }
+    });
+
     let current_state = state();
+    let wal_iops_pct = pressure_for_resource(&current_state.cost_overlay, ResourceType::Iops)
+        .map(|value| format!("IOPS {:.0}%", (value.clamp(0.0, 1.0) * 100.0)))
+        .unwrap_or_else(|| "IOPS --".to_string());
+    let bloat_storage_pct = pressure_for_resource(&current_state.cost_overlay, ResourceType::Storage)
+        .map(|value| format!("Storage {:.0}%", (value.clamp(0.0, 1.0) * 100.0)))
+        .unwrap_or_else(|| "Storage --".to_string());
     let indicator_color = if current_state.connected {
         "#00ff88"
     } else {
@@ -222,6 +330,10 @@ fn app() -> Element {
                                     "{format_bytes(metrics.bytes_per_second)}/s"
                                 }
                                 span {
+                                    style: "color: #7bb7ff;",
+                                    "{wal_iops_pct}"
+                                }
+                                span {
                                     style: "color: #ffcc00;",
                                     "{metrics.xact_per_second:.1} xact/s"
                                 }
@@ -263,6 +375,7 @@ fn app() -> Element {
                             span { style: "color: #ffcc00;", "Medium" }
                             span { style: "color: #ff6600;", "High" }
                             span { style: "color: #ff0040;", "Critical" }
+                            span { style: "color: #7bb7ff; margin-left: 0.4rem;", "{bloat_storage_pct}" }
                         }
                     }
                     
@@ -303,6 +416,102 @@ fn app() -> Element {
                         
                         QueryStream {
                             queries: current_state.queries.clone(),
+                        }
+                    }
+                }
+
+                // Alerts
+                section {
+                    class: "alerts-section",
+                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+
+                    div {
+                        class: "section-header",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+
+                        h2 {
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #ff0040; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "Actionable Alerts"
+                        }
+
+                        div {
+                            style: "font-size: 0.75rem; color: #888;",
+                            "{current_state.alerts.iter().filter(|a| a.resolved_at.is_none()).count()} active"
+                        }
+                    }
+
+                    AlertPanel {
+                        alerts: {
+                            let mut alerts = current_state.alerts.clone();
+                            alerts.sort_by(|a, b| b.fired_at.cmp(&a.fired_at));
+                            alerts
+                        },
+                        on_ack: move |id| {
+                            send_ws_message(WsMessage::AlertAcknowledged { alert_id: id });
+                        },
+                        on_resolve: move |id| {
+                            send_ws_message(WsMessage::AlertResolved { alert_id: id });
+                        },
+                    }
+                }
+
+                section {
+                    class: "recommendations-section",
+                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+
+                    div {
+                        class: "section-header",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+
+                        h2 {
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00cc88; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "Remediation Logic"
+                        }
+
+                        div {
+                            style: "font-size: 0.75rem; color: #888;",
+                            "{current_state.recommendations.iter().filter(|r| r.applied_at.is_none()).count()} open"
+                        }
+                    }
+
+                    RecommendationPanel {
+                        recommendations: {
+                            let mut recs = current_state.recommendations.clone();
+                            recs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+                            recs
+                        },
+                        on_apply: move |id| apply_recommendation(id),
+                        on_dismiss: move |id| dismiss_recommendation(id),
+                    }
+                }
+
+                section {
+                    class: "cost-section",
+                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+
+                    div {
+                        class: "section-header",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+
+                        h2 {
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #7bb7ff; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "Cost Awareness Overlay"
+                        }
+
+                        div {
+                            style: "font-size: 0.75rem; color: #888;",
+                            if let Some(ref overlay) = current_state.cost_overlay {
+                                "{overlay.instance_id}"
+                            } else {
+                                "warming up"
+                            }
+                        }
+                    }
+
+                    div {
+                        style: "padding: 1rem;",
+                        CostOverlayPanel {
+                            overlay: current_state.cost_overlay.clone(),
                         }
                     }
                 }
@@ -352,6 +561,50 @@ fn handle_ws_message(msg: WsMessage, state: &mut Signal<AppState>) {
         }
         WsMessage::QueryStream(queries) => {
             current.queries = queries;
+        }
+        WsMessage::AlertFired(alert) => {
+            current.alerts.push(alert);
+            if current.alerts.len() > 500 {
+                let drain_count = current.alerts.len().saturating_sub(500);
+                current.alerts.drain(0..drain_count);
+            }
+        }
+        WsMessage::AlertAcknowledged { alert_id } => {
+            if let Some(alert) = current.alerts.iter_mut().find(|alert| alert.id == alert_id) {
+                alert.acknowledged_at = Some(chrono::Utc::now());
+            }
+        }
+        WsMessage::AlertResolved { alert_id } => {
+            if let Some(alert) = current.alerts.iter_mut().find(|alert| alert.id == alert_id) {
+                alert.resolved_at = Some(chrono::Utc::now());
+            }
+        }
+        WsMessage::RecommendationGenerated(recommendation) => {
+            current.recommendations.push(recommendation);
+            if current.recommendations.len() > 500 {
+                let drain_count = current.recommendations.len().saturating_sub(500);
+                current.recommendations.drain(0..drain_count);
+            }
+        }
+        WsMessage::RecommendationApplied {
+            recommendation_id,
+            result,
+        } => {
+            if let Some(rec) = current
+                .recommendations
+                .iter_mut()
+                .find(|rec| rec.id == recommendation_id)
+            {
+                rec.applied_at = Some(chrono::Utc::now());
+                rec.outcome = Some(if result == "dismissed" {
+                    Outcome::Dismissed
+                } else {
+                    Outcome::Success
+                });
+            }
+        }
+        WsMessage::CostOverlayUpdate(overlay) => {
+            current.cost_overlay = Some(overlay);
         }
         WsMessage::Error(err) => {
             current.error = Some(err);
