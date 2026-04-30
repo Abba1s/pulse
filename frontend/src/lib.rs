@@ -306,52 +306,43 @@ fn app() -> Element {
                 class: "dashboard-grid",
                 style: "padding: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 1.5rem; max-width: 1920px; margin: 0 auto;",
                 
-                // WAL Heartbeat - spans full width on top
+
+
+                     // Alerts
                 section {
-                    class: "wal-section",
+                    class: "alerts-section",
                     style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
-                    
+
                     div {
                         class: "section-header",
                         style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
-                        
+
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00ff88; text-transform: uppercase; letter-spacing: 0.1em;",
-                            "WAL Heartbeat"
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #ff0040; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "Actionable Alerts"
                         }
-                        
-                        if let Some(ref metrics) = current_state.wal_metrics {
-                            div {
-                                class: "metrics-badges",
-                                style: "display: flex; gap: 1rem; font-size: 0.75rem;",
-                                
-                                span {
-                                    style: "color: #00ccff;",
-                                    "{format_bytes(metrics.bytes_per_second)}/s"
-                                }
-                                span {
-                                    style: "color: #7bb7ff;",
-                                    "{wal_iops_pct}"
-                                }
-                                span {
-                                    style: "color: #ffcc00;",
-                                    "{metrics.xact_per_second:.1} xact/s"
-                                }
-                                if metrics.checkpoint_in_progress {
-                                    span {
-                                        style: "color: #ff0040; animation: blink 0.5s infinite;",
-                                        "CHECKPOINT"
-                                    }
-                                }
-                            }
+
+                        div {
+                            style: "font-size: 0.75rem; color: #888;",
+                            "{current_state.alerts.iter().filter(|a| a.resolved_at.is_none()).count()} active"
                         }
                     }
-                    
-                    WalHeartbeat {
-                        metrics: current_state.wal_metrics.clone(),
+
+                    AlertPanel {
+                        alerts: {
+                            let mut alerts = current_state.alerts.clone();
+                            alerts.sort_by(|a, b| b.fired_at.cmp(&a.fired_at));
+                            alerts
+                        },
+                        on_ack: move |id| {
+                            send_ws_message(WsMessage::AlertAcknowledged { alert_id: id });
+                        },
+                        on_resolve: move |id| {
+                            send_ws_message(WsMessage::AlertResolved { alert_id: id });
+                        },
                     }
                 }
-                
+
                 // Table Bloat Heatmap
                 section {
                     class: "bloat-section",
@@ -420,71 +411,9 @@ fn app() -> Element {
                     }
                 }
 
-                // Alerts
-                section {
-                    class: "alerts-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+              
 
-                    div {
-                        class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
-
-                        h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #ff0040; text-transform: uppercase; letter-spacing: 0.1em;",
-                            "Actionable Alerts"
-                        }
-
-                        div {
-                            style: "font-size: 0.75rem; color: #888;",
-                            "{current_state.alerts.iter().filter(|a| a.resolved_at.is_none()).count()} active"
-                        }
-                    }
-
-                    AlertPanel {
-                        alerts: {
-                            let mut alerts = current_state.alerts.clone();
-                            alerts.sort_by(|a, b| b.fired_at.cmp(&a.fired_at));
-                            alerts
-                        },
-                        on_ack: move |id| {
-                            send_ws_message(WsMessage::AlertAcknowledged { alert_id: id });
-                        },
-                        on_resolve: move |id| {
-                            send_ws_message(WsMessage::AlertResolved { alert_id: id });
-                        },
-                    }
-                }
-
-                section {
-                    class: "recommendations-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
-
-                    div {
-                        class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
-
-                        h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00cc88; text-transform: uppercase; letter-spacing: 0.1em;",
-                            "Remediation Logic"
-                        }
-
-                        div {
-                            style: "font-size: 0.75rem; color: #888;",
-                            "{current_state.recommendations.iter().filter(|r| r.applied_at.is_none()).count()} open"
-                        }
-                    }
-
-                    RecommendationPanel {
-                        recommendations: {
-                            let mut recs = current_state.recommendations.clone();
-                            recs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-                            recs
-                        },
-                        on_apply: move |id| apply_recommendation(id),
-                        on_dismiss: move |id| dismiss_recommendation(id),
-                    }
-                }
-
+                                // Cost Awareness Overlay
                 section {
                     class: "cost-section",
                     style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
@@ -515,6 +444,88 @@ fn app() -> Element {
                         }
                     }
                 }
+
+                // WAL Heartbeat - spans full width on top
+                section {
+                    class: "wal-section",
+                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+                    
+                    div {
+                        class: "section-header",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        
+                        h2 {
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00ff88; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "WAL Heartbeat"
+                        }
+                        
+                        if let Some(ref metrics) = current_state.wal_metrics {
+                            div {
+                                class: "metrics-badges",
+                                style: "display: flex; gap: 1rem; font-size: 0.75rem;",
+                                
+                                span {
+                                    style: "color: #00ccff;",
+                                    "{format_bytes(metrics.bytes_per_second)}/s"
+                                }
+                                span {
+                                    style: "color: #7bb7ff;",
+                                    "{wal_iops_pct}"
+                                }
+                                span {
+                                    style: "color: #ffcc00;",
+                                    "{metrics.xact_per_second:.1} xact/s"
+                                }
+                                if metrics.checkpoint_in_progress {
+                                    span {
+                                        style: "color: #ff0040; animation: blink 0.5s infinite;",
+                                        "CHECKPOINT"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    WalHeartbeat {
+                        metrics: current_state.wal_metrics.clone(),
+                    }
+                }
+                
+
+     
+
+                // Remediation Recommendations
+                section {
+                    class: "recommendations-section",
+                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+
+                    div {
+                        class: "section-header",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+
+                        h2 {
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00cc88; text-transform: uppercase; letter-spacing: 0.1em;",
+                            "Remediation Logic"
+                        }
+
+                        div {
+                            style: "font-size: 0.75rem; color: #888;",
+                            "{current_state.recommendations.iter().filter(|r| r.applied_at.is_none()).count()} open"
+                        }
+                    }
+
+                    RecommendationPanel {
+                        recommendations: {
+                            let mut recs = current_state.recommendations.clone();
+                            recs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+                            recs
+                        },
+                        on_apply: move |id| apply_recommendation(id),
+                        on_dismiss: move |id| dismiss_recommendation(id),
+                    }
+                }
+
+
             }
         }
         
