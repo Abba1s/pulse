@@ -66,7 +66,19 @@ pub fn main() {
 fn app() -> Element {
     let state = use_signal(|| AppState::default());
     let mut ws = use_signal(|| None as Option<WebSocket>);
+    let mut theme = use_signal(|| "dark".to_string());
     let event_queue = use_hook(|| Rc::new(RefCell::new(Vec::<UiEvent>::new())));
+
+    // Initialize theme on mount and set it in DOM
+    use_effect(move || {
+        if let Some(window) = web_sys::window() {
+            if let Some(document) = window.document() {
+                let _ = document.document_element()
+                    .unwrap()
+                    .set_attribute("data-theme", &theme());
+            }
+        }
+    });
 
     // Process browser callback events inside Dioxus runtime.
     let queue_for_runtime = event_queue.clone();
@@ -261,16 +273,28 @@ fn app() -> Element {
         let server_time = info.server_time.format("%Y-%m-%d %H:%M:%S UTC").to_string();
         (format!("{} @ {}", info.database_name, server_version), server_time)
     });
+
+    let toggle_theme = move |_| {
+        let new_theme = if theme() == "dark" { "light" } else { "dark" };
+        theme.set(new_theme.to_string());
+        if let Some(window) = web_sys::window() {
+            if let Some(document) = window.document() {
+                let _ = document.document_element()
+                    .unwrap()
+                    .set_attribute("data-theme", new_theme);
+            }
+        }
+    };
     
     rsx! {
         div {
             class: "pulse-container",
-            style: "background: #0a0a0f; min-height: 100vh; color: #e0e0e0; font-family: 'JetBrains Mono', monospace;",
+            style: "background: var(--color-bg-primary); min-height: 100vh; color: var(--color-text-primary); font-family: var(--font-mono); transition: background 0.3s ease, color 0.3s ease;",
             
             // Header
             header {
                 class: "pulse-header",
-                style: "padding: 1rem 2rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(90deg, #0a0a0f 0%, #1a1a2e 100%);",
+                style: "padding: 1rem 2rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center; background: linear-gradient(90deg, var(--color-bg-primary) 0%, var(--color-border) 100%);",
                 
                 div {
                     class: "logo",
@@ -283,20 +307,39 @@ fn app() -> Element {
                     }
                     
                     h1 {
-                        style: "margin: 0; font-size: 1.5rem; font-weight: 700; background: linear-gradient(90deg, #00ff88, #00ccff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;",
+                        style: "margin: 0; font-size: 1.5rem; font-weight: 700; background: linear-gradient(90deg, var(--color-accent-green), var(--color-accent-blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;",
                         "PULSE"
                     }
                 }
                 
                 div {
-                    class: "connection-info",
-                    style: "font-size: 0.75rem; color: #888; text-align: right;",
+                    style: "display: flex; align-items: center; gap: 2rem;",
                     
-                    if let Some((connection_label, server_time)) = connection_status {
-                        div { "{connection_label}" }
-                        div { "{server_time}" }
-                    } else {
-                        div { "Connecting..." }
+                    // Theme toggle button
+                    button {
+                        class: "theme-toggle",
+                        onclick: toggle_theme,
+                        
+                        span {
+                            class: "theme-icon",
+                            if theme() == "dark" { "☀️" } else { "🌙" }
+                        }
+                        span {
+                            if theme() == "dark" { "Light" } else { "Dark" }
+                        }
+                    }
+                    
+                    // Connection info
+                    div {
+                        class: "connection-info",
+                        style: "font-size: 0.75rem; color: var(--color-text-secondary); text-align: right;",
+                        
+                        if let Some((connection_label, server_time)) = connection_status {
+                            div { "{connection_label}" }
+                            div { "{server_time}" }
+                        } else {
+                            div { "Connecting..." }
+                        }
                     }
                 }
             }
@@ -304,26 +347,26 @@ fn app() -> Element {
             // Main dashboard grid
             main {
                 class: "dashboard-grid",
-                style: "padding: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 1.5rem; max-width: 1920px; margin: 0 auto;",
+                style: "padding: 2rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); grid-auto-rows: auto; gap: 2rem; max-width: 2000px; margin: 0 auto; background: var(--color-bg-primary);",
                 
 
 
                      // Alerts
                 section {
                     class: "alerts-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+                    style: "grid-column: 1 / -1; background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden;",
 
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
 
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #ff0040; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-red); text-transform: uppercase; letter-spacing: 0.1em;",
                             "Actionable Alerts"
                         }
 
                         div {
-                            style: "font-size: 0.75rem; color: #888;",
+                            style: "font-size: 0.75rem; color: var(--color-text-secondary);",
                             "{current_state.alerts.iter().filter(|a| a.resolved_at.is_none()).count()} active"
                         }
                     }
@@ -346,14 +389,14 @@ fn app() -> Element {
                 // Table Bloat Heatmap
                 section {
                     class: "bloat-section",
-                    style: "background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden; display: flex; flex-direction: column;",
+                    style: "background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden; display: flex; flex-direction: column;",
                     
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
                         
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #ff6600; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-orange); text-transform: uppercase; letter-spacing: 0.1em;",
                             "Table Bloat Heatmap"
                         }
                         
@@ -361,12 +404,12 @@ fn app() -> Element {
                             class: "legend",
                             style: "display: flex; gap: 0.5rem; align-items: center; font-size: 0.625rem;",
                             
-                            span { style: "color: #00ff88;", "Healthy" }
-                            span { style: "color: #88ff00;", "Low" }
-                            span { style: "color: #ffcc00;", "Medium" }
-                            span { style: "color: #ff6600;", "High" }
-                            span { style: "color: #ff0040;", "Critical" }
-                            span { style: "color: #7bb7ff; margin-left: 0.4rem;", "{bloat_storage_pct}" }
+                            span { style: "color: var(--color-accent-green);", "Healthy" }
+                            span { style: "color: var(--color-accent-yellow);", "Low" }
+                            span { style: "color: var(--color-accent-orange);", "Medium" }
+                            span { style: "color: var(--color-accent-red);", "High" }
+                            span { style: "color: var(--color-accent-magenta);", "Critical" }
+                            span { style: "color: var(--color-accent-blue); margin-left: 0.4rem;", "{bloat_storage_pct}" }
                         }
                     }
                     
@@ -383,20 +426,20 @@ fn app() -> Element {
                 // Query Stream
                 section {
                     class: "query-section",
-                    style: "background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden; display: flex; flex-direction: column;",
+                    style: "background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden; display: flex; flex-direction: column;",
                     
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
                         
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00ccff; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-blue); text-transform: uppercase; letter-spacing: 0.1em;",
                             "Query Stream"
                         }
                         
                         div {
                             class: "query-count",
-                            style: "font-size: 0.75rem; color: #888;",
+                            style: "font-size: 0.75rem; color: var(--color-text-secondary);",
                             "{current_state.queries.len()} active"
                         }
                     }
@@ -416,19 +459,19 @@ fn app() -> Element {
                                 // Cost Awareness Overlay
                 section {
                     class: "cost-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+                    style: "grid-column: 1 / -1; background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden;",
 
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
 
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #7bb7ff; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-blue); text-transform: uppercase; letter-spacing: 0.1em;",
                             "Cost Awareness Overlay"
                         }
 
                         div {
-                            style: "font-size: 0.75rem; color: #888;",
+                            style: "font-size: 0.75rem; color: var(--color-text-secondary);",
                             if let Some(ref overlay) = current_state.cost_overlay {
                                 "{overlay.instance_id}"
                             } else {
@@ -448,14 +491,14 @@ fn app() -> Element {
                 // WAL Heartbeat - spans full width on top
                 section {
                     class: "wal-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+                    style: "grid-column: 1 / -1; background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden;",
                     
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
                         
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00ff88; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-green); text-transform: uppercase; letter-spacing: 0.1em;",
                             "WAL Heartbeat"
                         }
                         
@@ -465,20 +508,20 @@ fn app() -> Element {
                                 style: "display: flex; gap: 1rem; font-size: 0.75rem;",
                                 
                                 span {
-                                    style: "color: #00ccff;",
+                                    style: "color: var(--color-accent-blue);",
                                     "{format_bytes(metrics.bytes_per_second)}/s"
                                 }
                                 span {
-                                    style: "color: #7bb7ff;",
+                                    style: "color: var(--color-accent-blue);",
                                     "{wal_iops_pct}"
                                 }
                                 span {
-                                    style: "color: #ffcc00;",
+                                    style: "color: var(--color-accent-yellow);",
                                     "{metrics.xact_per_second:.1} xact/s"
                                 }
                                 if metrics.checkpoint_in_progress {
                                     span {
-                                        style: "color: #ff0040; animation: blink 0.5s infinite;",
+                                        style: "color: var(--color-accent-red); animation: blink 0.5s infinite;",
                                         "CHECKPOINT"
                                     }
                                 }
@@ -497,19 +540,19 @@ fn app() -> Element {
                 // Remediation Recommendations
                 section {
                     class: "recommendations-section",
-                    style: "grid-column: 1 / -1; background: #111118; border-radius: 12px; border: 1px solid #1a1a2e; overflow: hidden;",
+                    style: "grid-column: 1 / -1; background: var(--color-bg-secondary); border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden;",
 
                     div {
                         class: "section-header",
-                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid #1a1a2e; display: flex; justify-content: space-between; align-items: center;",
+                        style: "padding: 1rem 1.5rem; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;",
 
                         h2 {
-                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: #00cc88; text-transform: uppercase; letter-spacing: 0.1em;",
+                            style: "margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-accent-green); text-transform: uppercase; letter-spacing: 0.1em;",
                             "Remediation Logic"
                         }
 
                         div {
-                            style: "font-size: 0.75rem; color: #888;",
+                            style: "font-size: 0.75rem; color: var(--color-text-secondary);",
                             "{current_state.recommendations.iter().filter(|r| r.applied_at.is_none()).count()} open"
                         }
                     }

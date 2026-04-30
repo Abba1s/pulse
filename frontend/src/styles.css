@@ -3,7 +3,7 @@
 /* Import fonts */
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
-/* CSS Variables */
+/* CSS Variables - Dark Theme (Default) */
 :root {
     --color-bg-primary: #0a0a0f;
     --color-bg-secondary: #111118;
@@ -27,6 +27,30 @@
     --shadow-glow-green: 0 0 10px rgba(0, 255, 136, 0.5);
     --shadow-glow-blue: 0 0 10px rgba(0, 204, 255, 0.5);
     --shadow-glow-red: 0 0 10px rgba(255, 0, 64, 0.5);
+}
+
+/* Light Theme */
+[data-theme="light"] {
+    --color-bg-primary: #f8f9fa;
+    --color-bg-secondary: #ffffff;
+    --color-bg-tertiary: #f0f2f5;
+    --color-border: #e0e3e8;
+    --color-border-hover: #d0d3d8;
+    
+    --color-text-primary: #1a1a1a;
+    --color-text-secondary: #666666;
+    --color-text-muted: #999999;
+    
+    --color-accent-green: #00a86b;
+    --color-accent-blue: #0095d6;
+    --color-accent-yellow: #f39c12;
+    --color-accent-orange: #e67e22;
+    --color-accent-red: #e74c3c;
+    --color-accent-magenta: #d946ef;
+    
+    --shadow-glow-green: 0 0 10px rgba(0, 168, 107, 0.3);
+    --shadow-glow-blue: 0 0 10px rgba(0, 149, 214, 0.3);
+    --shadow-glow-red: 0 0 10px rgba(231, 76, 60, 0.3);
 }
 
 /* Reset and base */
@@ -80,6 +104,34 @@ html, body {
 /* Header styling */
 .pulse-header {
     backdrop-filter: blur(10px);
+    background: var(--color-bg-secondary) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Theme toggle button */
+.theme-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    background: var(--color-bg-tertiary);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-size: 0.875rem;
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+}
+
+.theme-toggle:hover {
+    background: var(--color-border);
+    border-color: var(--color-accent-blue);
+    box-shadow: 0 0 8px rgba(0, 204, 255, 0.2);
+}
+
+.theme-icon {
+    font-size: 1.2rem;
 }
 
 /* Pulse indicator animation */
